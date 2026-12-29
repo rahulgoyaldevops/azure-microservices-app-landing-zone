@@ -1,0 +1,185 @@
+# Single source of truth for all 30 microservices in the Azure Application Landing Zone.
+# Add a 31st service entry here + scaffold under services/<domain>/<name>/ —
+# zero changes required to Terraform modules, golden Helm chart, or CI/CD workflows.
+version: 1
+services:
+  - name: api-gateway-bff
+    domain: core-platform
+    path: services/core-platform/api-gateway-bff
+    port: 8080
+    tier: critical
+    description: "Backend-for-Frontend API aggregation layer"
+  - name: auth-service
+    domain: core-platform
+    path: services/core-platform/auth-service
+    port: 8080
+    tier: critical
+    description: "Entra ID / OIDC token validation and session management"
+  - name: rbac-service
+    domain: core-platform
+    path: services/core-platform/rbac-service
+    port: 8080
+    tier: critical
+    description: "Role-based access control policy evaluation"
+  - name: tenant-service
+    domain: core-platform
+    path: services/core-platform/tenant-service
+    port: 8080
+    tier: critical
+    description: "Multi-tenant onboarding and isolation metadata"
+  - name: audit-log-service
+    domain: core-platform
+    path: services/core-platform/audit-log-service
+    port: 8080
+    tier: critical
+    description: "Immutable security and compliance audit logging"
+  - name: user-profile
+    domain: customer-catalog
+    path: services/customer-catalog/user-profile
+    port: 8080
+    tier: standard
+    description: "Customer profile and preference management"
+  - name: address-service
+    domain: customer-catalog
+    path: services/customer-catalog/address-service
+    port: 8080
+    tier: standard
+    description: "Address normalization and geo-validation"
+  - name: catalog-service
+    domain: customer-catalog
+    path: services/customer-catalog/catalog-service
+    port: 8080
+    tier: standard
+    description: "Product catalog and SKU metadata API"
+  - name: search-service
+    domain: customer-catalog
+    path: services/customer-catalog/search-service
+    port: 8080
+    tier: standard
+    description: "Full-text product and faceted search API"
+  - name: media-service
+    domain: customer-catalog
+    path: services/customer-catalog/media-service
+    port: 8080
+    tier: standard
+    description: "Media asset upload signatures and CDN metadata"
+  - name: cart-service
+    domain: orders-commerce
+    path: services/orders-commerce/cart-service
+    port: 8080
+    tier: standard
+    description: "Distributed shopping cart state service"
+  - name: order-service
+    domain: orders-commerce
+    path: services/orders-commerce/order-service
+    port: 8080
+    tier: standard
+    description: "Order lifecycle orchestration state machine"
+  - name: pricing-service
+    domain: orders-commerce
+    path: services/orders-commerce/pricing-service
+    port: 8080
+    tier: standard
+    description: "Real-time pricing and tax calculation"
+  - name: discount-service
+    domain: orders-commerce
+    path: services/orders-commerce/discount-service
+    port: 8080
+    tier: standard
+    description: "Promotions, coupons, and eligibility rules"
+  - name: inventory-service
+    domain: orders-commerce
+    path: services/orders-commerce/inventory-service
+    port: 8080
+    tier: standard
+    description: "Stock reservation and warehouse availability"
+  - name: fulfillment-service
+    domain: orders-commerce
+    path: services/orders-commerce/fulfillment-service
+    port: 8080
+    tier: standard
+    description: "Dispatch, carrier tracking, and delivery status"
+  - name: payment-orchestrator
+    domain: payments-billing
+    path: services/payments-billing/payment-orchestrator
+    port: 8080
+    tier: critical
+    description: "Idempotent payment gateway orchestration"
+  - name: invoice-service
+    domain: payments-billing
+    path: services/payments-billing/invoice-service
+    port: 8080
+    tier: critical
+    description: "Invoice generation and archival metadata"
+  - name: refund-service
+    domain: payments-billing
+    path: services/payments-billing/refund-service
+    port: 8080
+    tier: critical
+    description: "Refund workflows and reconciliation hooks"
+  - name: ledger-service
+    domain: payments-billing
+    path: services/payments-billing/ledger-service
+    port: 8080
+    tier: critical
+    description: "Double-entry financial ledger recording"
+  - name: email-service
+    domain: notifications-integrations
+    path: services/notifications-integrations/email-service
+    port: 8080
+    tier: standard
+    description: "Transactional email dispatch and template engine"
+  - name: sms-service
+    domain: notifications-integrations
+    path: services/notifications-integrations/sms-service
+    port: 8080
+    tier: standard
+    description: "OTP and transactional SMS notification adapter"
+  - name: push-service
+    domain: notifications-integrations
+    path: services/notifications-integrations/push-service
+    port: 8080
+    tier: standard
+    description: "Mobile and web push notification fan-out"
+  - name: webhook-dispatcher
+    domain: notifications-integrations
+    path: services/notifications-integrations/webhook-dispatcher
+    port: 8080
+    tier: standard
+    description: "Signed outbound webhook delivery with retries"
+  - name: erp-connector
+    domain: notifications-integrations
+    path: services/notifications-integrations/erp-connector
+    port: 8080
+    tier: standard
+    description: "Enterprise ERP sync and event bridge"
+  - name: healthcheck-aggregator
+    domain: platform-health-ops
+    path: services/platform-health-ops/healthcheck-aggregator
+    port: 8080
+    tier: critical
+    description: "Polls /healthz & /readyz across all 29 microservices"
+  - name: synthetic-probe
+    domain: platform-health-ops
+    path: services/platform-health-ops/synthetic-probe
+    port: 8080
+    tier: critical
+    description: "End-to-end synthetic availability checks"
+  - name: metrics-collector
+    domain: platform-health-ops
+    path: services/platform-health-ops/metrics-collector
+    port: 8080
+    tier: critical
+    description: "Custom business & SLO metrics exporter"
+  - name: alert-router
+    domain: platform-health-ops
+    path: services/platform-health-ops/alert-router
+    port: 8080
+    tier: critical
+    description: "Severity-based alert routing to Email/Teams/Action Groups"
+  - name: feature-flag-service
+    domain: platform-health-ops
+    path: services/platform-health-ops/feature-flag-service
+    port: 8080
+    tier: critical
+    description: "Progressive rollout and kill-switch feature flags"

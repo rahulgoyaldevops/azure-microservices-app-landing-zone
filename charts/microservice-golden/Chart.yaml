@@ -1,0 +1,6 @@
+apiVersion: v2
+name: microservice-golden
+description: Golden hardened Helm chart shared by all 30+ microservices on AKS
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

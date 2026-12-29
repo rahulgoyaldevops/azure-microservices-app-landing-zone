@@ -1,0 +1,22 @@
+apiVersion: kyverno.io/v1
+kind: ClusterPolicy
+metadata:
+  name: verify-cosign-signed-images
+spec:
+  validationFailureAction: Enforce
+  background: false
+  rules:
+    - name: check-acr-image-signature
+      match:
+        any:
+          - resources:
+              kinds: [Pod]
+              namespaces: [prod]
+      verifyImages:
+        - imageReferences:
+            - "*.azurecr.io/*"
+          attestors:
+            - entries:
+                - keyless:
+                    subject: "https://github.com/rahulgoyaldevops/azure-microservices-app-landing-zone/.github/workflows/build-and-promote.yml@refs/heads/main"
+                    issuer: "https://token.actions.githubusercontent.com"

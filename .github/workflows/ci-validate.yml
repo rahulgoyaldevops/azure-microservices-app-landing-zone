@@ -1,0 +1,80 @@
+name: Application Landing Zone CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  validate-catalog-and-services:
+    name: Validate 30+ Microservices Catalog & Python Syntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify catalog has 30+ valid services and compile all apps
+        run: |
+          pip install PyYAML
+          python - <<'PY'
+          import pathlib, py_compile, yaml
+          data = yaml.safe_load(pathlib.Path("services-catalog.yaml").read_text())
+          services = data.get("services", [])
+          assert len(services) >= 30, f"Expected >=30 services, found {len(services)}"
+          for s in services:
+              p = pathlib.Path(s["path"])
+              for req in ("Dockerfile", "requirements.txt", "values.yaml", "app/main.py"):
+                  assert (p / req).exists(), f"Missing {p / req}"
+              py_compile.compile(str(p / "app/main.py"), doraise=True)
+          print(f"PASS: Validated {len(services)} microservices.")
+          PY
+
+  terraform-and-opa:
+    name: Terraform Validate, Trivy IaC & OPA Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Secret Scan (Gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Terraform fmt & validate
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
+
+      - name: Setup OPA
+        uses: open-policy-agent/setup-opa@v2
+
+      - name: OPA strict check & unit tests
+        run: |
+          opa check --strict policies/
+          opa test -v policies/
+
+      - name: Trivy IaC Config Scan
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: config
+          scan-ref: infra/terraform
+          severity: CRITICAL,HIGH
+          exit-code: "0"

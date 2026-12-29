@@ -1,0 +1,34 @@
+# Terraform
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+tfplan.json
+crash.log
+.terraformrc
+terraform.rc
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Artifacts
+*-sbom.cdx.json
+*.sarif
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,198 @@
+name: Build, ACR Push, Rolling Promote & Prod Email Gate
+
+on:
+  workflow_dispatch:
+    inputs:
+      service_name:
+        description: "Microservice name from services-catalog.yaml (e.g., order-service)"
+        required: true
+        type: string
+      promote_to_prod:
+        description: "Trigger Email notification and Production manual approval gate"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  id-token: write
+  security-events: write
+
+env:
+  ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER || 'acrappalzprod01.azurecr.io' }}
+  AKS_RG_DEV: ${{ vars.AKS_RG_DEV || 'rg-appalz-dev-01' }}
+  AKS_NAME_DEV: ${{ vars.AKS_NAME_DEV || 'aks-appalz-dev-01' }}
+  AKS_RG_TEST: ${{ vars.AKS_RG_TEST || 'rg-appalz-test-01' }}
+  AKS_NAME_TEST: ${{ vars.AKS_NAME_TEST || 'aks-appalz-test-01' }}
+  AKS_RG_PROD: ${{ vars.AKS_RG_PROD || 'rg-appalz-prod-01' }}
+  AKS_NAME_PROD: ${{ vars.AKS_NAME_PROD || 'aks-appalz-prod-01' }}
+
+jobs:
+  build-scan-sign-push:
+    name: Build, Scan, SBOM, Cosign & Push to ACR
+    runs-on: ubuntu-latest
+    outputs:
+      image_digest: ${{ steps.build.outputs.digest }}
+      image_tag: ${{ steps.meta.outputs.image_tag }}
+      service_path: ${{ steps.lookup.outputs.service_path }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve service path from catalog
+        id: lookup
+        run: |
+          pip install PyYAML
+          python - <<'PY'
+          import os, pathlib, yaml
+          svc = os.environ["SVC"]
+          data = yaml.safe_load(pathlib.Path("services-catalog.yaml").read_text())
+          match = [s for s in data["services"] if s["name"] == svc]
+          assert match, f"Service {svc} not found in services-catalog.yaml"
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"service_path={match[0]['path']}\n")
+          PY
+        env:
+          SVC: ${{ inputs.service_name }}
+
+      - name: Set immutable image tag
+        id: meta
+        run: echo "image_tag=build-${GITHUB_SHA::7}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Azure OIDC Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Login to ACR
+        run: az acr login --name "${{ env.ACR_LOGIN_SERVER }}"
+
+      - name: Build & Push Docker Image to ACR
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.lookup.outputs.service_path }}
+          push: true
+          tags: ${{ env.ACR_LOGIN_SERVER }}/${{ inputs.service_name }}:${{ steps.meta.outputs.image_tag }}
+
+      - name: Trivy Container CVE Gate (CRITICAL/HIGH)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: "${{ env.ACR_LOGIN_SERVER }}/${{ inputs.service_name }}@${{ steps.build.outputs.digest }}"
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Generate CycloneDX SBOM (Syft)
+        uses: anchore/sbom-action@v0.17.2
+        with:
+          image: "${{ env.ACR_LOGIN_SERVER }}/${{ inputs.service_name }}@${{ steps.build.outputs.digest }}"
+          format: cyclonedx-json
+          output-file: "${{ inputs.service_name }}-sbom.cdx.json"
+
+      - name: Upload SBOM Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: "${{ inputs.service_name }}-cyclonedx-sbom"
+          path: "${{ inputs.service_name }}-sbom.cdx.json"
+
+      - name: Cosign Keyless Sign Image in ACR
+        uses: sigstore/cosign-installer@v3.7.0
+      - run: cosign sign --yes "${{ env.ACR_LOGIN_SERVER }}/${{ inputs.service_name }}@${{ steps.build.outputs.digest }}"
+
+  deploy-dev:
+    name: Rolling Deploy DEV + Smoke + DAST
+    needs: build-scan-sign-push
+    environment: dev
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ env.AKS_RG_DEV }}
+          cluster-name: ${{ env.AKS_NAME_DEV }}
+      - name: Helm Atomic Rolling Upgrade (DEV)
+        run: |
+          helm upgrade --install "${{ inputs.service_name }}" ./charts/microservice-golden                 --namespace dev --create-namespace                 -f "${{ needs.build-scan-sign-push.outputs.service_path }}/values.yaml"                 --set env.ENVIRONMENT=dev                 --set image.repository="${{ env.ACR_LOGIN_SERVER }}/${{ inputs.service_name }}"                 --set image.tag="${{ needs.build-scan-sign-push.outputs.image_digest }}"                 --atomic --wait --timeout 5m
+      - name: OWASP ZAP Baseline DAST (DEV)
+        if: vars.DEV_INGRESS_URL != ''
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: "${{ vars.DEV_INGRESS_URL }}/${{ inputs.service_name }}"
+          fail_action: true
+
+  deploy-test:
+    name: Rolling Promote TEST (Same Immutable Digest)
+    needs: [build-scan-sign-push, deploy-dev]
+    environment: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ env.AKS_RG_TEST }}
+          cluster-name: ${{ env.AKS_NAME_TEST }}
+      - name: Helm Atomic Rolling Upgrade (TEST)
+        run: |
+          helm upgrade --install "${{ inputs.service_name }}" ./charts/microservice-golden                 --namespace test --create-namespace                 -f "${{ needs.build-scan-sign-push.outputs.service_path }}/values.yaml"                 --set env.ENVIRONMENT=test                 --set image.repository="${{ env.ACR_LOGIN_SERVER }}/${{ inputs.service_name }}"                 --set image.tag="${{ needs.build-scan-sign-push.outputs.image_digest }}"                 --atomic --wait --timeout 5m
+
+  notify-prod-approval:
+    name: Send Production Approval Email Trigger
+    needs: [build-scan-sign-push, deploy-test]
+    if: inputs.promote_to_prod == true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Email Notification (Azure Logic App / Webhook)
+        env:
+          LOGIC_APP_URL: ${{ secrets.APPROVAL_EMAIL_LOGIC_APP_URL }}
+        run: |
+          if [ -n "$LOGIC_APP_URL" ]; then
+            curl -fsS -X POST "$LOGIC_APP_URL"                   -H "Content-Type: application/json"                   -d '{
+                "service": "${{ inputs.service_name }}",
+                "image_digest": "${{ needs.build-scan-sign-push.outputs.image_digest }}",
+                "repository": "${{ github.repository }}",
+                "run_url": "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+                "message": "DEV & TEST passed. Manual approval required to deploy to PRODUCTION."
+              }'
+          else
+            echo "Set APPROVAL_EMAIL_LOGIC_APP_URL secret to enable custom Azure Logic App email approvals."
+          fi
+
+  deploy-prod:
+    name: Production Manual Approval Gate & Rolling Deploy
+    needs: [build-scan-sign-push, notify-prod-approval]
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ env.AKS_RG_PROD }}
+          cluster-name: ${{ env.AKS_NAME_PROD }}
+      - name: Record Pre-Deploy Helm Revision
+        id: pre
+        run: |
+          REV=$(helm history "${{ inputs.service_name }}" -n prod -o json 2>/dev/null | jq -r '.[-1].revision // "0"' || echo "0")
+          echo "rev=${REV}" >> "$GITHUB_OUTPUT"
+      - name: Helm Atomic Rolling Upgrade (PROD)
+        run: |
+          helm upgrade --install "${{ inputs.service_name }}" ./charts/microservice-golden                 --namespace prod --create-namespace                 -f "${{ needs.build-scan-sign-push.outputs.service_path }}/values.yaml"                 --set env.ENVIRONMENT=prod                 --set image.repository="${{ env.ACR_LOGIN_SERVER }}/${{ inputs.service_name }}"                 --set image.tag="${{ needs.build-scan-sign-push.outputs.image_digest }}"                 --atomic --wait --timeout 5m
+      - name: Automated Rollback on Verification Failure
+        if: failure() && steps.pre.outputs.rev != '0'
+        run: helm rollback "${{ inputs.service_name }}" "${{ steps.pre.outputs.rev }}" -n prod --wait

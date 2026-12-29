@@ -1,0 +1,23 @@
+serviceName: api-gateway-bff
+domain: core-platform
+replicaCount: 2
+image:
+  repository: placeholder.azurecr.io/api-gateway-bff
+  tag: latest
+  pullPolicy: IfNotPresent
+service:
+  port: 8080
+env:
+  ENVIRONMENT: dev
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70

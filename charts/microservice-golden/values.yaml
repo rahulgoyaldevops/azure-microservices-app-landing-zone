@@ -1,0 +1,35 @@
+serviceName: sample-service
+domain: core-platform
+replicaCount: 2
+image:
+  repository: placeholder.azurecr.io/sample-service
+  tag: latest
+  pullPolicy: IfNotPresent
+service:
+  type: ClusterIP
+  port: 8080
+serviceAccount:
+  create: true
+  annotations: {}
+env:
+  ENVIRONMENT: dev
+keyVault:
+  enabled: false
+  name: ""
+  tenantId: ""
+  secrets: []
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+pdb:
+  enabled: true
+  minAvailable: 1
