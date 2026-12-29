@@ -12,20 +12,23 @@ permissions:
 
 jobs:
   validate-catalog-and-services:
-    name: Validate 30+ Microservices Catalog & Python Syntax
+    name: Validate 30+ Microservices Catalog, Syntax & Pytest
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Verify catalog has 30+ valid services and compile all apps
+      - name: Verify catalog has 30+ valid services, compile & run pytest
         run: |
-          pip install PyYAML
+          pip install PyYAML fastapi httpx pytest
           python - <<'PY'
           import pathlib, py_compile, yaml
           data = yaml.safe_load(pathlib.Path("services-catalog.yaml").read_text())
@@ -38,13 +41,17 @@ jobs:
               py_compile.compile(str(p / "app/main.py"), doraise=True)
           print(f"PASS: Validated {len(services)} microservices.")
           PY
+          pytest -v services/platform-health-ops/healthcheck-aggregator/tests services/core-platform/api-gateway-bff/tests
 
   terraform-and-opa:
     name: Terraform Validate, Trivy IaC & OPA Unit Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Secret Scan (Gitleaks)
         uses: gitleaks/gitleaks-action@v2

@@ -1,0 +1,17 @@
+.git
+.github
+infra
+docs
+k8s
+policies
+charts
+*.md
+*.tfstate
+*.tfstate.*
+.env
+.env.*
+__pycache__
+*.py[cod]
+.pytest_cache
+.vscode
+.idea
