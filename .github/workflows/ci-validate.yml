@@ -41,7 +41,7 @@ jobs:
               py_compile.compile(str(p / "app/main.py"), doraise=True)
           print(f"PASS: Validated {len(services)} microservices.")
           PY
-          pytest -v services/platform-health-ops/healthcheck-aggregator/tests services/core-platform/api-gateway-bff/tests
+          pytest -v --import-mode=importlib services/platform-health-ops/healthcheck-aggregator/tests services/core-platform/api-gateway-bff/tests
 
   terraform-and-opa:
     name: Terraform Validate, Trivy IaC & OPA Unit Tests
@@ -51,6 +51,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Secret Scan (Gitleaks)
