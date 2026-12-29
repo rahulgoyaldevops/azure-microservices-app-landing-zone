@@ -17,5 +17,24 @@ resource "azurerm_container_registry" "this" {
   tags                = var.tags
 }
 
+resource "azurerm_monitor_diagnostic_setting" "this" {
+  name                       = "diag-${var.name}"
+  target_resource_id         = azurerm_container_registry.this.id
+  log_analytics_workspace_id = var.log_analytics_id
+
+  enabled_log {
+    category = "ContainerRegistryRepositoryEvents"
+  }
+
+  enabled_log {
+    category = "ContainerRegistryLoginEvents"
+  }
+
+  metric {
+    category = "AllMetrics"
+    enabled  = true
+  }
+}
+
 output "id" { value = azurerm_container_registry.this.id }
 output "login_server" { value = azurerm_container_registry.this.login_server }

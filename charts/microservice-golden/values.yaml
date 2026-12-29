@@ -17,6 +17,7 @@ keyVault:
   enabled: false
   name: ""
   tenantId: ""
+  workloadIdentityClientId: ""
   secrets: []
 resources:
   requests:
